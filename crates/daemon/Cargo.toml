@@ -21,6 +21,7 @@ serde_json = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 interprocess = "2"
 ctrlc = "3"
+chrono = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 clipvault-platform-windows = { workspace = true }

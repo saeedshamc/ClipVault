@@ -6,7 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use clipvault_core::{AppPaths, Config, Store};
+use clipvault_core::{AppPaths, BlobStore, Config, Store};
 use clipvault_platform::ClipboardWatcher;
 
 use crate::app::{self, RuntimeState};
@@ -28,6 +28,8 @@ pub fn run_daemon() -> Result<()> {
 
     let store = Store::open(&paths.database_file)
         .with_context(|| format!("open db {}", paths.database_file.display()))?;
+    let blobs = BlobStore::new(&paths.blobs_dir)
+        .with_context(|| format!("open blobs {}", paths.blobs_dir.display()))?;
     let report = store.apply_retention(&config)?;
     if report.deleted > 0 {
         tracing::info!(deleted = report.deleted, "startup retention complete");
@@ -35,6 +37,7 @@ pub fn run_daemon() -> Result<()> {
 
     let runtime = Arc::new(Mutex::new(RuntimeState {
         paused: config.watcher.paused,
+        ..RuntimeState::default()
     }));
 
     let capture_primary = config.watcher.capture_primary;
@@ -43,6 +46,7 @@ pub fn run_daemon() -> Result<()> {
     tracing::info!("clipboard watcher supervisor started");
 
     let store_for_events = Store::open(&paths.database_file)?;
+    let blobs_for_events = BlobStore::new(&paths.blobs_dir)?;
     let config_for_events = config.clone();
     let runtime_for_events = Arc::clone(&runtime);
     let ingest_stop = Arc::clone(&shutdown_flag);
@@ -55,6 +59,7 @@ pub fn run_daemon() -> Result<()> {
                         app::ingest_event(
                             &store_for_events,
                             &config_for_events,
+                            &blobs_for_events,
                             &runtime_for_events,
                             event,
                         );
@@ -67,6 +72,7 @@ pub fn run_daemon() -> Result<()> {
         .context("spawn ingest thread")?;
 
     let store_for_ipc = Store::open(&paths.database_file)?;
+    let blobs_for_ipc = blobs.clone();
     let config_for_ipc = config.clone();
     let runtime_for_ipc = Arc::clone(&runtime);
     let ipc_stop = Arc::clone(&shutdown_flag);
@@ -75,7 +81,13 @@ pub fn run_daemon() -> Result<()> {
         .name("clipvault-ipc".into())
         .spawn(move || {
             let result = ipc::serve_until(ipc_stop, move |req| {
-                app::handle_request(&store_for_ipc, &config_for_ipc, &runtime_for_ipc, req)
+                app::handle_request(
+                    &store_for_ipc,
+                    &config_for_ipc,
+                    &blobs_for_ipc,
+                    &runtime_for_ipc,
+                    req,
+                )
             });
             if let Err(err) = result {
                 tracing::error!(error = %err, "IPC server exited");

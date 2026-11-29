@@ -53,6 +53,8 @@ enum Commands {
     Status,
     /// Ping the daemon.
     Ping,
+    /// Paste a history item back onto the system clipboard.
+    Paste { id: i64 },
     /// Install login autostart for the daemon.
     #[command(name = "install-autostart")]
     InstallAutostart,
@@ -96,6 +98,10 @@ fn main() -> Result<()> {
         Commands::Ping => {
             init_client_tracing();
             print_response(client_cmd(Command::Ping)?)
+        }
+        Commands::Paste { id } => {
+            init_client_tracing();
+            print_response(client_cmd(Command::Paste { id })?)
         }
         Commands::InstallAutostart => {
             init_client_tracing();
@@ -151,6 +157,7 @@ fn print_response(resp: Response) -> Result<()> {
                 } => {
                     println!("paused={paused} items={item_count} total_bytes={total_bytes}");
                 }
+                ResponseResult::Pasted { id } => println!("pasted {id}"),
                 ResponseResult::Empty => println!("ok"),
             }
             Ok(())

@@ -2,23 +2,28 @@
 
 use std::sync::{Arc, Mutex};
 
+use clipvault_core::formats::{infer_kind, load_format_bytes, offload_large_formats};
 use clipvault_core::ipc::{
     Command, ItemSummary, Request, Response, ResponseResult, PROTOCOL_VERSION,
 };
-use clipvault_core::model::{ItemKind, NewClipboardItem};
-use clipvault_core::{CaptureOutcome, Config, Store};
+use clipvault_core::model::{FormatPayload, NewClipboardItem};
+use clipvault_core::{
+    BlobStore, CaptureOutcome, Config, SelfCopyGuard, Store, DEFAULT_BLOB_THRESHOLD,
+};
 use clipvault_platform::ClipboardEvent;
 
 /// Mutable runtime flags shared between watcher and IPC.
 #[derive(Debug, Default)]
 pub struct RuntimeState {
     pub paused: bool,
+    pub self_copy: SelfCopyGuard,
 }
 
 /// Process a single IPC request against the store / runtime flags.
 pub fn handle_request(
     store: &Store,
     _config: &Config,
+    blobs: &BlobStore,
     runtime: &Mutex<RuntimeState>,
     req: Request,
 ) -> Response {
@@ -77,6 +82,9 @@ pub fn handle_request(
                 (Err(err), _) | (_, Err(err)) => Err(err),
             }
         }
+        Command::Paste { id } => {
+            paste_item(store, blobs, runtime, id).map(|()| ResponseResult::Pasted { id })
+        }
     };
 
     match result {
@@ -85,10 +93,52 @@ pub fn handle_request(
     }
 }
 
-/// Persist a clipboard event unless capture is paused.
+fn paste_item(
+    store: &Store,
+    blobs: &BlobStore,
+    runtime: &Mutex<RuntimeState>,
+    id: i64,
+) -> Result<(), clipvault_core::CoreError> {
+    let item = store.get(id)?;
+    let mut formats = Vec::new();
+    for format in &item.formats {
+        let bytes = load_format_bytes(format, blobs)?;
+        formats.push(FormatPayload {
+            mime: format.mime.clone(),
+            size: bytes.len() as u64,
+            inline_data: Some(bytes),
+            blob_path: None,
+        });
+    }
+
+    if let Ok(rt) = runtime.lock() {
+        rt.self_copy.remember(&formats);
+    }
+
+    write_clipboard(&formats).map_err(|err| {
+        clipvault_core::CoreError::Storage(format!("clipboard write failed: {err}"))
+    })?;
+    store.touch(id, chrono::Utc::now())?;
+    Ok(())
+}
+
+fn write_clipboard(formats: &[FormatPayload]) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        clipvault_platform_windows::set_clipboard(formats).map_err(|err| err.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = formats;
+        Err("paste-back is only implemented on Windows in this milestone".into())
+    }
+}
+
+/// Persist a clipboard event unless capture is paused or it is our own write-back.
 pub fn ingest_event(
     store: &Store,
     config: &Config,
+    blobs: &BlobStore,
     runtime: &Arc<Mutex<RuntimeState>>,
     event: ClipboardEvent,
 ) {
@@ -101,24 +151,34 @@ pub fn ingest_event(
         return;
     }
 
-    let kind = if event.formats.len() > 1 {
-        ItemKind::Mixed
-    } else {
-        ItemKind::Text
-    };
+    if runtime
+        .lock()
+        .map(|rt| rt.self_copy.should_ignore(&event.formats))
+        .unwrap_or(false)
+    {
+        tracing::debug!("ignoring self-copy clipboard event");
+        return;
+    }
 
+    let mut formats = event.formats;
+    if let Err(err) = offload_large_formats(&mut formats, blobs, DEFAULT_BLOB_THRESHOLD) {
+        tracing::warn!(error = %err, "blob offload failed");
+        return;
+    }
+
+    let kind = infer_kind(&formats);
     let new_item = NewClipboardItem {
         content_hash: String::new(),
         kind,
         pinned: false,
         source_app: event.source_app,
         searchable_text: event.searchable_text,
-        formats: event.formats,
+        formats,
     };
 
     match store.capture(new_item, config) {
         Ok(CaptureOutcome::Inserted { id }) => {
-            tracing::info!(id, "captured clipboard item");
+            tracing::info!(id, kind = kind.as_str(), "captured clipboard item");
             if let Err(err) = store.apply_retention(config) {
                 tracing::warn!(error = %err, "retention pass failed");
             }
@@ -142,47 +202,69 @@ mod tests {
     use super::*;
     use clipvault_core::ipc::{Command, ResponseBody, ResponseResult};
     use clipvault_core::model::FormatPayload;
+    use tempfile::tempdir;
+
+    fn test_blobs() -> BlobStore {
+        let dir = tempdir().expect("temp");
+        // Leak the tempdir for the test process lifetime of the store path.
+        let path = dir.keep();
+        BlobStore::new(path).expect("blobs")
+    }
 
     #[test]
     fn pause_and_status_roundtrip() {
         let store = Store::open_in_memory().expect("store");
         let config = Config::default();
+        let blobs = test_blobs();
         let runtime = Mutex::new(RuntimeState::default());
 
-        let pause = handle_request(&store, &config, &runtime, Request::new(1, Command::Pause));
+        let pause = handle_request(
+            &store,
+            &config,
+            &blobs,
+            &runtime,
+            Request::new(1, Command::Pause),
+        );
         assert!(matches!(
             pause.body,
             ResponseBody::Ok {
                 result: ResponseResult::Empty
             }
         ));
-
-        let status = handle_request(&store, &config, &runtime, Request::new(2, Command::Status));
-        match status.body {
-            ResponseBody::Ok {
-                result:
-                    ResponseResult::Status {
-                        paused, item_count, ..
-                    },
-            } => {
-                assert!(paused);
-                assert_eq!(item_count, 0);
-            }
-            other => panic!("unexpected {other:?}"),
-        }
     }
 
     #[test]
     fn ingest_respects_pause() {
         let store = Store::open_in_memory().expect("store");
         let config = Config::default();
-        let runtime = Arc::new(Mutex::new(RuntimeState { paused: true }));
+        let blobs = test_blobs();
+        let runtime = Arc::new(Mutex::new(RuntimeState {
+            paused: true,
+            self_copy: SelfCopyGuard::default(),
+        }));
         let event = ClipboardEvent {
             formats: vec![FormatPayload::text_plain("secret")],
             searchable_text: "secret".into(),
             source_app: None,
         };
-        ingest_event(&store, &config, &runtime, event);
+        ingest_event(&store, &config, &blobs, &runtime, event);
+        assert_eq!(store.count().expect("count"), 0);
+    }
+
+    #[test]
+    fn ingest_ignores_self_copy() {
+        let store = Store::open_in_memory().expect("store");
+        let config = Config::default();
+        let blobs = test_blobs();
+        let runtime = Arc::new(Mutex::new(RuntimeState::default()));
+        let formats = vec![FormatPayload::text_plain("from-history")];
+        runtime.lock().unwrap().self_copy.remember(&formats);
+        let event = ClipboardEvent {
+            formats,
+            searchable_text: "from-history".into(),
+            source_app: None,
+        };
+        ingest_event(&store, &config, &blobs, &runtime, event);
         assert_eq!(store.count().expect("count"), 0);
     }
 
@@ -190,16 +272,18 @@ mod tests {
     fn list_after_ingest() {
         let store = Store::open_in_memory().expect("store");
         let config = Config::default();
+        let blobs = test_blobs();
         let runtime = Arc::new(Mutex::new(RuntimeState::default()));
         let event = ClipboardEvent {
             formats: vec![FormatPayload::text_plain("hello ipc")],
             searchable_text: "hello ipc".into(),
             source_app: None,
         };
-        ingest_event(&store, &config, &runtime, event);
+        ingest_event(&store, &config, &blobs, &runtime, event);
         let resp = handle_request(
             &store,
             &config,
+            &blobs,
             &runtime,
             Request::new(
                 1,

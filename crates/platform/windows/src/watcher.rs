@@ -212,6 +212,8 @@ mod win {
         DefWindowProcW(hwnd, msg, wparam, lparam)
     }
 
+    const CF_HDROP: u32 = 15;
+
     fn handle_clipboard_update(state: &ThreadState) {
         let seq = unsafe { GetClipboardSequenceNumber() };
         let prev = state.last_seq.swap(seq, Ordering::SeqCst);
@@ -219,36 +221,52 @@ mod win {
             return;
         }
 
-        match read_unicode_text() {
-            Ok(Some(text)) => {
-                if text.is_empty() {
-                    return;
-                }
+        match read_clipboard_formats() {
+            Ok(formats) if !formats.is_empty() => {
+                let searchable_text = formats
+                    .iter()
+                    .find(|f| f.mime == "text/plain")
+                    .and_then(|f| {
+                        f.inline_data
+                            .as_ref()
+                            .map(|b| String::from_utf8_lossy(b).into_owned())
+                    })
+                    .or_else(|| {
+                        formats
+                            .iter()
+                            .find(|f| f.mime == "text/uri-list")
+                            .and_then(|f| {
+                                f.inline_data
+                                    .as_ref()
+                                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                            })
+                    })
+                    .unwrap_or_default();
                 let event = ClipboardEvent {
-                    formats: vec![FormatPayload::text_plain(&text)],
-                    searchable_text: text,
+                    formats,
+                    searchable_text,
                     source_app: None,
                 };
                 let _ = state.tx.send(event);
             }
-            Ok(None) => {
+            Ok(_) => {
                 tracing::debug!(
                     kind = ItemKind::Text.as_str(),
-                    "clipboard update without unicode text"
+                    "clipboard update with no supported formats"
                 );
             }
             Err(err) => {
-                tracing::warn!(error = %err, "failed to read clipboard text");
+                tracing::warn!(error = %err, "failed to read clipboard");
             }
         }
     }
 
-    fn read_unicode_text() -> Result<Option<String>, String> {
+    fn read_clipboard_formats() -> Result<Vec<FormatPayload>, String> {
         // OpenClipboard may fail when another app holds it: retry 5 x 50ms.
         for attempt in 0..5 {
             let opened = unsafe { OpenClipboard(ptr::null_mut()) };
             if opened != 0 {
-                let result = unsafe { extract_text_and_close() };
+                let result = unsafe { extract_formats_and_close() };
                 return result;
             }
             if attempt + 1 < 5 {
@@ -258,21 +276,120 @@ mod win {
         Err("OpenClipboard failed after retries".into())
     }
 
-    unsafe fn extract_text_and_close() -> Result<Option<String>, String> {
+    unsafe fn extract_formats_and_close() -> Result<Vec<FormatPayload>, String> {
+        let mut formats = Vec::new();
+
+        if let Some(text) = read_cf_unicode_text() {
+            if !text.is_empty() {
+                formats.push(FormatPayload::text_plain(text));
+            }
+        }
+        if let Some(html) = read_registered_text("HTML Format") {
+            if !html.is_empty() {
+                formats.push(FormatPayload::text_html(html));
+            }
+        }
+        if let Some(rtf) = read_registered_text("Rich Text Format") {
+            if !rtf.is_empty() {
+                formats.push(FormatPayload {
+                    mime: "text/rtf".into(),
+                    size: rtf.len() as u64,
+                    inline_data: Some(rtf.into_bytes()),
+                    blob_path: None,
+                });
+            }
+        }
+        if let Some(png) = read_registered_bytes("PNG") {
+            if !png.is_empty() {
+                formats.push(FormatPayload {
+                    mime: "image/png".into(),
+                    size: png.len() as u64,
+                    inline_data: Some(png),
+                    blob_path: None,
+                });
+            }
+        }
+        if let Some(files) = read_hdrop() {
+            if !files.is_empty() {
+                formats.push(FormatPayload {
+                    mime: "text/uri-list".into(),
+                    size: files.len() as u64,
+                    inline_data: Some(files.into_bytes()),
+                    blob_path: None,
+                });
+            }
+        }
+
+        CloseClipboard();
+        Ok(formats)
+    }
+
+    unsafe fn read_cf_unicode_text() -> Option<String> {
         let handle = GetClipboardData(CF_UNICODETEXT);
         if handle.is_null() {
-            CloseClipboard();
-            return Ok(None);
+            return None;
         }
         let locked = GlobalLock(handle);
         if locked.is_null() {
-            CloseClipboard();
-            return Err("GlobalLock failed".into());
+            return None;
         }
         let text = wide_ptr_to_string(locked.cast());
         GlobalUnlock(handle);
-        CloseClipboard();
-        Ok(text)
+        text
+    }
+
+    unsafe fn read_registered_text(name: &str) -> Option<String> {
+        let bytes = read_registered_bytes(name)?;
+        Some(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    unsafe fn read_registered_bytes(name: &str) -> Option<Vec<u8>> {
+        use windows_sys::Win32::System::DataExchange::RegisterClipboardFormatW;
+        let fmt = RegisterClipboardFormatW(wide(name).as_ptr());
+        if fmt == 0 {
+            return None;
+        }
+        let handle = GetClipboardData(fmt);
+        if handle.is_null() {
+            return None;
+        }
+        let locked = GlobalLock(handle);
+        if locked.is_null() {
+            return None;
+        }
+        use windows_sys::Win32::System::Memory::GlobalSize;
+        let size = GlobalSize(handle);
+        let slice = std::slice::from_raw_parts(locked as *const u8, size);
+        let data = slice.to_vec();
+        GlobalUnlock(handle);
+        Some(data)
+    }
+
+    unsafe fn read_hdrop() -> Option<String> {
+        use windows_sys::Win32::UI::Shell::DragQueryFileW;
+        let handle = GetClipboardData(CF_HDROP);
+        if handle.is_null() {
+            return None;
+        }
+        let count = DragQueryFileW(handle, 0xFFFF_FFFF, ptr::null_mut(), 0);
+        if count == 0 {
+            return None;
+        }
+        let mut lines = Vec::new();
+        for i in 0..count {
+            let mut buf = vec![0_u16; 1024];
+            let n = DragQueryFileW(handle, i, buf.as_mut_ptr(), buf.len() as u32);
+            if n == 0 {
+                continue;
+            }
+            let path = String::from_utf16_lossy(&buf[..n as usize]);
+            lines.push(format!("file:///{path}", path = path.replace('\\', "/")));
+        }
+        if lines.is_empty() {
+            None
+        } else {
+            Some(lines.join("\n"))
+        }
     }
 
     unsafe fn wide_ptr_to_string(ptr: *const u16) -> Option<String> {
