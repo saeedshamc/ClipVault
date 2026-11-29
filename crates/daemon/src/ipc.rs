@@ -1,6 +1,10 @@
 //! Local IPC transport: named pipe (Windows) / Unix domain socket (Linux).
 
 use std::io::{Read, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
 use clipvault_core::ipc::{decode_message, encode_message, Request, Response};
@@ -71,8 +75,8 @@ fn connect() -> Result<LocalSocketStream> {
     }
 }
 
-/// Accept loop for IPC clients.
-pub fn serve_forever<F>(mut handler: F) -> Result<()>
+/// Accept loop for IPC clients until `stop` becomes true.
+pub fn serve_until<F>(stop: Arc<AtomicBool>, mut handler: F) -> Result<()>
 where
     F: FnMut(Request) -> Response + Send + 'static,
 {
@@ -108,20 +112,30 @@ where
         listener
     };
 
+    use interprocess::local_socket::ListenerNonblockingMode;
+    listener
+        .set_nonblocking(ListenerNonblockingMode::Both)
+        .context("set IPC listener non-blocking")?;
     tracing::info!(endpoint = %name, "IPC listening");
 
-    loop {
-        let mut stream = match listener.accept() {
-            Ok(s) => s,
+    while !stop.load(Ordering::SeqCst) {
+        match listener.accept() {
+            Ok(mut stream) => {
+                if let Err(err) = handle_client(&mut stream, &mut handler) {
+                    tracing::warn!(error = %err, "IPC client error");
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(50));
+            }
             Err(err) => {
                 tracing::warn!(error = %err, "accept failed");
-                continue;
+                thread::sleep(Duration::from_millis(50));
             }
-        };
-        if let Err(err) = handle_client(&mut stream, &mut handler) {
-            tracing::warn!(error = %err, "IPC client error");
         }
     }
+    tracing::info!("IPC server stopped");
+    Ok(())
 }
 
 fn handle_client<F>(stream: &mut LocalSocketStream, handler: &mut F) -> Result<()>

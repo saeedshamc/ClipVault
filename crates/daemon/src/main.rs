@@ -1,13 +1,17 @@
 //! ClipVault daemon entry point and CLI client.
 
 mod app;
+mod instance;
 mod ipc;
+mod logging;
 mod service;
+mod shutdown;
+mod supervisor;
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use clipvault_core::ipc::{Command, Request, Response, ResponseBody, ResponseResult};
-use tracing_subscriber::EnvFilter;
+use clipvault_platform::Autostart;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -49,34 +53,69 @@ enum Commands {
     Status,
     /// Ping the daemon.
     Ping,
+    /// Install login autostart for the daemon.
+    #[command(name = "install-autostart")]
+    InstallAutostart,
+    /// Remove login autostart for the daemon.
+    #[command(name = "uninstall-autostart")]
+    UninstallAutostart,
 }
 
 fn main() -> Result<()> {
-    init_tracing();
     let cli = Cli::parse();
     match cli.command.unwrap_or(Commands::Run) {
         Commands::Run => service::run_daemon(),
         Commands::List { limit, offset } => {
+            init_client_tracing();
             print_response(client_cmd(Command::List { limit, offset })?)
         }
         Commands::Search { query, limit } => {
+            init_client_tracing();
             print_response(client_cmd(Command::Search { query, limit })?)
         }
-        Commands::Delete { id } => print_response(client_cmd(Command::Delete { id })?),
-        Commands::Clear => print_response(client_cmd(Command::Clear)?),
-        Commands::Pause => print_response(client_cmd(Command::Pause)?),
-        Commands::Resume => print_response(client_cmd(Command::Resume)?),
-        Commands::Status => print_response(client_cmd(Command::Status)?),
-        Commands::Ping => print_response(client_cmd(Command::Ping)?),
+        Commands::Delete { id } => {
+            init_client_tracing();
+            print_response(client_cmd(Command::Delete { id })?)
+        }
+        Commands::Clear => {
+            init_client_tracing();
+            print_response(client_cmd(Command::Clear)?)
+        }
+        Commands::Pause => {
+            init_client_tracing();
+            print_response(client_cmd(Command::Pause)?)
+        }
+        Commands::Resume => {
+            init_client_tracing();
+            print_response(client_cmd(Command::Resume)?)
+        }
+        Commands::Status => {
+            init_client_tracing();
+            print_response(client_cmd(Command::Status)?)
+        }
+        Commands::Ping => {
+            init_client_tracing();
+            print_response(client_cmd(Command::Ping)?)
+        }
+        Commands::InstallAutostart => {
+            init_client_tracing();
+            install_autostart()
+        }
+        Commands::UninstallAutostart => {
+            init_client_tracing();
+            uninstall_autostart()
+        }
     }
 }
 
-fn init_tracing() {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
+fn init_client_tracing() {
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn")),
+        )
         .with_target(false)
-        .init();
+        .try_init();
 }
 
 fn client_cmd(cmd: Command) -> Result<Response> {
@@ -116,5 +155,35 @@ fn print_response(resp: Response) -> Result<()> {
             }
             Ok(())
         }
+    }
+}
+
+fn install_autostart() -> Result<()> {
+    #[cfg(windows)]
+    {
+        let auto = clipvault_platform_windows::WindowsAutostart::default();
+        auto.install()
+            .map_err(|err| anyhow::anyhow!(err.to_string()))?;
+        println!("installed Windows autostart (HKCU Run\\ClipVault)");
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        bail!("install-autostart is only implemented for Windows in this milestone");
+    }
+}
+
+fn uninstall_autostart() -> Result<()> {
+    #[cfg(windows)]
+    {
+        let auto = clipvault_platform_windows::WindowsAutostart::default();
+        auto.uninstall()
+            .map_err(|err| anyhow::anyhow!(err.to_string()))?;
+        println!("removed Windows autostart");
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        bail!("uninstall-autostart is only implemented for Windows in this milestone");
     }
 }

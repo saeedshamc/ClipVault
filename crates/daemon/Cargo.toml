@@ -20,9 +20,17 @@ clap = { workspace = true }
 serde_json = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 interprocess = "2"
+ctrlc = "3"
 
 [target.'cfg(windows)'.dependencies]
 clipvault-platform-windows = { workspace = true }
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 clipvault-platform-linux = { workspace = true }

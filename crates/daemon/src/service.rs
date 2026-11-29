@@ -1,17 +1,27 @@
 //! Daemon supervision: config, store, watcher, IPC.
 
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clipvault_core::{AppPaths, Config, Store};
 use clipvault_platform::ClipboardWatcher;
 
 use crate::app::{self, RuntimeState};
+use crate::instance::InstanceLock;
 use crate::ipc;
+use crate::shutdown;
+use crate::supervisor::WatcherSupervisor;
 
 pub fn run_daemon() -> Result<()> {
+    let _lock = InstanceLock::acquire().context("single-instance lock")?;
+    crate::logging::init().ok();
+
+    let shutdown_flag = Arc::new(AtomicBool::new(false));
+    shutdown::install(Arc::clone(&shutdown_flag))?;
+
     let config = load_config()?;
     let paths = AppPaths::resolve(&config)?;
     paths.ensure_directories()?;
@@ -27,26 +37,30 @@ pub fn run_daemon() -> Result<()> {
         paused: config.watcher.paused,
     }));
 
-    let (tx, rx) = mpsc::channel();
-    let mut watcher = create_watcher();
-    watcher
-        .start(tx)
-        .context("failed to start clipboard watcher")?;
-    tracing::info!("clipboard watcher started");
+    let (supervisor, rx) =
+        WatcherSupervisor::spawn(create_watcher).context("spawn watcher supervisor")?;
+    tracing::info!("clipboard watcher supervisor started");
 
     let store_for_events = Store::open(&paths.database_file)?;
     let config_for_events = config.clone();
     let runtime_for_events = Arc::clone(&runtime);
+    let ingest_stop = Arc::clone(&shutdown_flag);
     thread::Builder::new()
         .name("clipvault-ingest".into())
         .spawn(move || {
-            while let Ok(event) = rx.recv() {
-                app::ingest_event(
-                    &store_for_events,
-                    &config_for_events,
-                    &runtime_for_events,
-                    event,
-                );
+            while !ingest_stop.load(Ordering::SeqCst) {
+                match rx.recv_timeout(Duration::from_millis(200)) {
+                    Ok(event) => {
+                        app::ingest_event(
+                            &store_for_events,
+                            &config_for_events,
+                            &runtime_for_events,
+                            event,
+                        );
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                }
             }
         })
         .context("spawn ingest thread")?;
@@ -54,14 +68,31 @@ pub fn run_daemon() -> Result<()> {
     let store_for_ipc = Store::open(&paths.database_file)?;
     let config_for_ipc = config.clone();
     let runtime_for_ipc = Arc::clone(&runtime);
+    let ipc_stop = Arc::clone(&shutdown_flag);
 
-    // Blocking accept loop (named pipe / unix socket).
-    let serve_result = ipc::serve_forever(move |req| {
-        app::handle_request(&store_for_ipc, &config_for_ipc, &runtime_for_ipc, req)
-    });
+    let ipc_thread = thread::Builder::new()
+        .name("clipvault-ipc".into())
+        .spawn(move || {
+            let result = ipc::serve_until(ipc_stop, move |req| {
+                app::handle_request(&store_for_ipc, &config_for_ipc, &runtime_for_ipc, req)
+            });
+            if let Err(err) = result {
+                tracing::error!(error = %err, "IPC server exited");
+            }
+        })
+        .context("spawn IPC thread")?;
 
-    let _ = watcher.stop();
-    serve_result
+    while !shutdown_flag.load(Ordering::SeqCst) {
+        thread::sleep(Duration::from_millis(200));
+    }
+
+    tracing::info!("shutting down daemon");
+    supervisor.stop();
+    // Dropping IPC thread: serve_until observes the flag.
+    let _ = ipc_thread.join();
+    drop(store);
+    tracing::info!("daemon stopped cleanly");
+    Ok(())
 }
 
 fn load_config() -> Result<Config> {
