@@ -7,6 +7,7 @@ use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, CoreResult};
+use crate::privacy::PrivacyConfig;
 
 /// Default maximum size of a single clipboard item (20 MiB).
 pub const DEFAULT_MAX_ITEM_BYTES: u64 = 20 * 1024 * 1024;
@@ -25,6 +26,7 @@ pub struct Config {
     pub limits: LimitsConfig,
     pub retention: RetentionConfig,
     pub watcher: WatcherConfig,
+    pub privacy: PrivacyConfig,
 }
 
 /// Database and blob directory settings (paths relative to the data dir unless absolute).
@@ -204,6 +206,8 @@ impl Config {
                 "storage.blobs_dir must not be empty".into(),
             ));
         }
+        // Fail fast on bad privacy regexes at load time.
+        crate::privacy::PrivacyFilters::from_config(&self.privacy)?;
         Ok(())
     }
 }

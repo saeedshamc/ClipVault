@@ -18,15 +18,19 @@ mod win {
 
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows_sys::Win32::System::DataExchange::{
-        AddClipboardFormatListener, CloseClipboard, GetClipboardData, GetClipboardSequenceNumber,
-        OpenClipboard, RemoveClipboardFormatListener,
+        AddClipboardFormatListener, CloseClipboard, GetClipboardData, GetClipboardOwner,
+        GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
+        RegisterClipboardFormatW, RemoveClipboardFormatListener,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-        PostMessageW, PostQuitMessage, RegisterClassW, TranslateMessage, CW_USEDEFAULT,
-        HWND_MESSAGE, WM_CLIPBOARDUPDATE, WM_DESTROY, WM_USER, WNDCLASSW,
+        GetWindowThreadProcessId, PostMessageW, PostQuitMessage, RegisterClassW, TranslateMessage,
+        CW_USEDEFAULT, HWND_MESSAGE, WM_CLIPBOARDUPDATE, WM_DESTROY, WM_USER, WNDCLASSW,
     };
 
     const WM_STOP: u32 = WM_USER + 1;
@@ -221,8 +225,20 @@ mod win {
             return;
         }
 
-        match read_clipboard_formats() {
-            Ok(formats) if !formats.is_empty() => {
+        match read_clipboard_capture() {
+            Ok(ClipboardCapture::SkippedOsPrivacy) => {
+                tracing::debug!("skipped clipboard update (OS privacy format)");
+            }
+            Ok(ClipboardCapture::Empty) => {
+                tracing::debug!(
+                    kind = ItemKind::Text.as_str(),
+                    "clipboard update with no supported formats"
+                );
+            }
+            Ok(ClipboardCapture::Ready {
+                formats,
+                source_app,
+            }) => {
                 let searchable_text = formats
                     .iter()
                     .find(|f| f.mime == "text/plain")
@@ -245,15 +261,9 @@ mod win {
                 let event = ClipboardEvent {
                     formats,
                     searchable_text,
-                    source_app: None,
+                    source_app,
                 };
                 let _ = state.tx.send(event);
-            }
-            Ok(_) => {
-                tracing::debug!(
-                    kind = ItemKind::Text.as_str(),
-                    "clipboard update with no supported formats"
-                );
             }
             Err(err) => {
                 tracing::warn!(error = %err, "failed to read clipboard");
@@ -261,12 +271,21 @@ mod win {
         }
     }
 
-    fn read_clipboard_formats() -> Result<Vec<FormatPayload>, String> {
+    enum ClipboardCapture {
+        SkippedOsPrivacy,
+        Empty,
+        Ready {
+            formats: Vec<FormatPayload>,
+            source_app: Option<String>,
+        },
+    }
+
+    fn read_clipboard_capture() -> Result<ClipboardCapture, String> {
         // OpenClipboard may fail when another app holds it: retry 5 x 50ms.
         for attempt in 0..5 {
             let opened = unsafe { OpenClipboard(ptr::null_mut()) };
             if opened != 0 {
-                let result = unsafe { extract_formats_and_close() };
+                let result = unsafe { extract_capture_and_close() };
                 return result;
             }
             if attempt + 1 < 5 {
@@ -276,7 +295,75 @@ mod win {
         Err("OpenClipboard failed after retries".into())
     }
 
-    unsafe fn extract_formats_and_close() -> Result<Vec<FormatPayload>, String> {
+    unsafe fn os_privacy_blocks_capture() -> bool {
+        let exclude =
+            RegisterClipboardFormatW(wide("ExcludeClipboardContentFromMonitorProcessing").as_ptr());
+        if exclude != 0 && IsClipboardFormatAvailable(exclude) != 0 {
+            return true;
+        }
+        let can_include = RegisterClipboardFormatW(wide("CanIncludeInClipboardHistory").as_ptr());
+        if can_include != 0 && IsClipboardFormatAvailable(can_include) != 0 {
+            if let Some(bytes) = read_clipboard_format_bytes(can_include) {
+                if bytes.len() >= 4 {
+                    let value = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+                    if value == 0 {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    unsafe fn read_clipboard_format_bytes(fmt: u32) -> Option<Vec<u8>> {
+        use windows_sys::Win32::System::Memory::GlobalSize;
+        let handle = GetClipboardData(fmt);
+        if handle.is_null() {
+            return None;
+        }
+        let locked = GlobalLock(handle);
+        if locked.is_null() {
+            return None;
+        }
+        let size = GlobalSize(handle);
+        let slice = std::slice::from_raw_parts(locked as *const u8, size);
+        let data = slice.to_vec();
+        GlobalUnlock(handle);
+        Some(data)
+    }
+
+    unsafe fn clipboard_source_app() -> Option<String> {
+        let hwnd = GetClipboardOwner();
+        if hwnd.is_null() {
+            return None;
+        }
+        let mut pid = 0_u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid == 0 {
+            return None;
+        }
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return None;
+        }
+        let mut buf = [0_u16; 1024];
+        let mut size = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(process, 0, buf.as_mut_ptr(), &mut size);
+        windows_sys::Win32::Foundation::CloseHandle(process);
+        if ok == 0 || size == 0 {
+            return None;
+        }
+        let path = String::from_utf16_lossy(&buf[..size as usize]);
+        Some(path)
+    }
+
+    unsafe fn extract_capture_and_close() -> Result<ClipboardCapture, String> {
+        if os_privacy_blocks_capture() {
+            CloseClipboard();
+            return Ok(ClipboardCapture::SkippedOsPrivacy);
+        }
+
+        let source_app = clipboard_source_app();
         let mut formats = Vec::new();
 
         if let Some(text) = read_cf_unicode_text() {
@@ -321,7 +408,14 @@ mod win {
         }
 
         CloseClipboard();
-        Ok(formats)
+        if formats.is_empty() {
+            Ok(ClipboardCapture::Empty)
+        } else {
+            Ok(ClipboardCapture::Ready {
+                formats,
+                source_app,
+            })
+        }
     }
 
     unsafe fn read_cf_unicode_text() -> Option<String> {
@@ -344,25 +438,11 @@ mod win {
     }
 
     unsafe fn read_registered_bytes(name: &str) -> Option<Vec<u8>> {
-        use windows_sys::Win32::System::DataExchange::RegisterClipboardFormatW;
         let fmt = RegisterClipboardFormatW(wide(name).as_ptr());
         if fmt == 0 {
             return None;
         }
-        let handle = GetClipboardData(fmt);
-        if handle.is_null() {
-            return None;
-        }
-        let locked = GlobalLock(handle);
-        if locked.is_null() {
-            return None;
-        }
-        use windows_sys::Win32::System::Memory::GlobalSize;
-        let size = GlobalSize(handle);
-        let slice = std::slice::from_raw_parts(locked as *const u8, size);
-        let data = slice.to_vec();
-        GlobalUnlock(handle);
-        Some(data)
+        read_clipboard_format_bytes(fmt)
     }
 
     unsafe fn read_hdrop() -> Option<String> {

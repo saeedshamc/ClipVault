@@ -185,8 +185,9 @@ document.addEventListener("keydown", (ev) => {
 
 async function boot() {
   try {
-    const label = await invoke("get_hotkey_label");
-    hotkeyEl.textContent = String(label).replace("Super", "Win");
+    const history = String(await invoke("get_hotkey_label")).replaceAll("Super", "Win");
+    const pause = String(await invoke("get_pause_hotkey_label")).replaceAll("Super", "Win");
+    hotkeyEl.textContent = `${history} · ${pause} pause`;
   } catch {
     /* keep default */
   }
@@ -195,6 +196,10 @@ async function boot() {
     selected = 0;
     refresh();
     searchEl.focus();
+  });
+  await listen("clipvault-pause", (event) => {
+    const paused = event.payload === true;
+    setStatus(paused ? "Capture paused (Ctrl+Win+P to resume)" : "");
   });
   await refresh();
   searchEl.focus();

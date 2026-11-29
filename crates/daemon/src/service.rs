@@ -35,8 +35,11 @@ pub fn run_daemon() -> Result<()> {
         tracing::info!(deleted = report.deleted, "startup retention complete");
     }
 
+    let privacy = clipvault_core::PrivacyFilters::from_config(&config.privacy)
+        .context("compile privacy filters")?;
     let runtime = Arc::new(Mutex::new(RuntimeState {
         paused: config.watcher.paused,
+        privacy,
         ..RuntimeState::default()
     }));
 

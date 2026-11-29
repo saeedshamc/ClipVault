@@ -12,6 +12,9 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 /// Default global hotkey: Ctrl + Win(Super) + V
 pub const DEFAULT_HOTKEY: &str = "Ctrl+Super+V";
 
+/// Pause/resume capture hotkey: Ctrl + Win(Super) + P
+pub const PAUSE_HOTKEY: &str = "Ctrl+Super+P";
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -23,18 +26,32 @@ pub fn run() {
             commands::delete_item,
             commands::pin_item,
             commands::daemon_status,
+            commands::pause_capture,
+            commands::resume_capture,
+            commands::toggle_pause,
             commands::get_hotkey_label,
+            commands::get_pause_hotkey_label,
         ])
         .setup(|app| {
             let show_i = MenuItem::with_id(app, "show", "Show history", true, None::<&str>)?;
+            let pause_i = MenuItem::with_id(
+                app,
+                "toggle_pause",
+                "Pause / Resume capture",
+                true,
+                None::<&str>,
+            )?;
             let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_i, &quit_i])?;
+            let menu = Menu::with_items(app, &[&show_i, &pause_i, &quit_i])?;
 
             let mut tray = TrayIconBuilder::new()
                 .menu(&menu)
                 .tooltip("ClipVault")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_history(app),
+                    "toggle_pause" => {
+                        let _ = commands::toggle_pause();
+                    }
                     "quit" => app.exit(0),
                     _ => {}
                 })
@@ -59,18 +76,33 @@ pub fn run() {
                         if event.state != ShortcutState::Pressed {
                             return;
                         }
-                        let expected =
+                        let history =
                             Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SUPER), Code::KeyV);
-                        if shortcut != &expected {
-                            return;
+                        let pause =
+                            Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SUPER), Code::KeyP);
+                        if shortcut == &history {
+                            toggle_history(app);
+                        } else if shortcut == &pause {
+                            match commands::toggle_pause() {
+                                Ok(paused) => {
+                                    tracing::info!(paused, "capture pause toggled via hotkey");
+                                    let _ = app.emit("clipvault-pause", paused);
+                                }
+                                Err(err) => tracing::warn!(error = %err, "pause toggle failed"),
+                            }
                         }
-                        toggle_history(app);
                     })
                     .build(),
             )?;
 
-            let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SUPER), Code::KeyV);
-            app.global_shortcut().register(shortcut)?;
+            app.global_shortcut().register(Shortcut::new(
+                Some(Modifiers::CONTROL | Modifiers::SUPER),
+                Code::KeyV,
+            ))?;
+            app.global_shortcut().register(Shortcut::new(
+                Some(Modifiers::CONTROL | Modifiers::SUPER),
+                Code::KeyP,
+            ))?;
 
             Ok(())
         })

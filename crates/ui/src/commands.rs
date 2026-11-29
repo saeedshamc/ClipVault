@@ -95,6 +95,39 @@ pub fn daemon_status() -> Result<String, String> {
 }
 
 #[tauri::command]
+pub fn pause_capture() -> Result<(), String> {
+    let _ = call_cmd(Command::Pause)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn resume_capture() -> Result<(), String> {
+    let _ = call_cmd(Command::Resume)?;
+    Ok(())
+}
+
+/// Toggle capture pause; returns the new paused state.
+#[tauri::command]
+pub fn toggle_pause() -> Result<bool, String> {
+    let currently_paused = match call_cmd(Command::Status)? {
+        ResponseResult::Status { paused, .. } => paused,
+        _ => false,
+    };
+    if currently_paused {
+        let _ = call_cmd(Command::Resume)?;
+        Ok(false)
+    } else {
+        let _ = call_cmd(Command::Pause)?;
+        Ok(true)
+    }
+}
+
+#[tauri::command]
 pub fn get_hotkey_label() -> String {
     crate::DEFAULT_HOTKEY.to_string()
+}
+
+#[tauri::command]
+pub fn get_pause_hotkey_label() -> String {
+    crate::PAUSE_HOTKEY.to_string()
 }

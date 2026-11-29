@@ -8,15 +8,27 @@ use clipvault_core::ipc::{
 };
 use clipvault_core::model::{FormatPayload, NewClipboardItem};
 use clipvault_core::{
-    BlobStore, CaptureOutcome, Config, SelfCopyGuard, Store, DEFAULT_BLOB_THRESHOLD,
+    BlobStore, CaptureOutcome, Config, PrivacyFilters, SelfCopyGuard, Store, DEFAULT_BLOB_THRESHOLD,
 };
 use clipvault_platform::ClipboardEvent;
 
 /// Mutable runtime flags shared between watcher and IPC.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct RuntimeState {
     pub paused: bool,
     pub self_copy: SelfCopyGuard,
+    pub privacy: PrivacyFilters,
+}
+
+impl Default for RuntimeState {
+    fn default() -> Self {
+        Self {
+            paused: false,
+            self_copy: SelfCopyGuard::default(),
+            privacy: PrivacyFilters::from_config(&clipvault_core::PrivacyConfig::default())
+                .expect("default privacy filters"),
+        }
+    }
 }
 
 /// Process a single IPC request against the store / runtime flags.
@@ -154,6 +166,21 @@ pub fn ingest_event(
         return;
     }
 
+    if let Ok(rt) = runtime.lock() {
+        if let Some(reason) = rt.privacy.check_app(event.source_app.as_deref()) {
+            tracing::info!(
+                reason = reason.as_str(),
+                app = event.source_app.as_deref().unwrap_or(""),
+                "privacy filter dropped capture"
+            );
+            return;
+        }
+        if let Some(reason) = rt.privacy.check_text(&event.searchable_text) {
+            tracing::info!(reason = reason.as_str(), "privacy filter dropped capture");
+            return;
+        }
+    }
+
     if runtime
         .lock()
         .map(|rt| rt.self_copy.should_ignore(&event.formats))
@@ -205,6 +232,7 @@ mod tests {
     use super::*;
     use clipvault_core::ipc::{Command, ResponseBody, ResponseResult};
     use clipvault_core::model::FormatPayload;
+    use clipvault_core::PrivacyConfig;
     use tempfile::tempdir;
 
     fn test_blobs() -> BlobStore {
@@ -243,11 +271,57 @@ mod tests {
         let blobs = test_blobs();
         let runtime = Arc::new(Mutex::new(RuntimeState {
             paused: true,
-            self_copy: SelfCopyGuard::default(),
+            ..RuntimeState::default()
         }));
         let event = ClipboardEvent {
             formats: vec![FormatPayload::text_plain("secret")],
             searchable_text: "secret".into(),
+            source_app: None,
+        };
+        ingest_event(&store, &config, &blobs, &runtime, event);
+        assert_eq!(store.count().expect("count"), 0);
+    }
+
+    #[test]
+    fn ingest_respects_blocked_app() {
+        let store = Store::open_in_memory().expect("store");
+        let config = Config::default();
+        let blobs = test_blobs();
+        let privacy = PrivacyFilters::from_config(&PrivacyConfig {
+            blocked_apps: vec!["keepass".into()],
+            ..PrivacyConfig::default()
+        })
+        .expect("privacy");
+        let runtime = Arc::new(Mutex::new(RuntimeState {
+            privacy,
+            ..RuntimeState::default()
+        }));
+        let event = ClipboardEvent {
+            formats: vec![FormatPayload::text_plain("secret")],
+            searchable_text: "secret".into(),
+            source_app: Some(r"C:\Apps\KeePass\KeePass.exe".into()),
+        };
+        ingest_event(&store, &config, &blobs, &runtime, event);
+        assert_eq!(store.count().expect("count"), 0);
+    }
+
+    #[test]
+    fn ingest_respects_ignore_regex() {
+        let store = Store::open_in_memory().expect("store");
+        let config = Config::default();
+        let blobs = test_blobs();
+        let privacy = PrivacyFilters::from_config(&PrivacyConfig {
+            ignore_regexes: vec![r"(?i)password\s*[:=]".into()],
+            ..PrivacyConfig::default()
+        })
+        .expect("privacy");
+        let runtime = Arc::new(Mutex::new(RuntimeState {
+            privacy,
+            ..RuntimeState::default()
+        }));
+        let event = ClipboardEvent {
+            formats: vec![FormatPayload::text_plain("Password: hunter2")],
+            searchable_text: "Password: hunter2".into(),
             source_app: None,
         };
         ingest_event(&store, &config, &blobs, &runtime, event);
