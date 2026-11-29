@@ -37,8 +37,9 @@ pub fn run_daemon() -> Result<()> {
         paused: config.watcher.paused,
     }));
 
-    let (supervisor, rx) =
-        WatcherSupervisor::spawn(create_watcher).context("spawn watcher supervisor")?;
+    let capture_primary = config.watcher.capture_primary;
+    let (supervisor, rx) = WatcherSupervisor::spawn(move || create_watcher(capture_primary))
+        .context("spawn watcher supervisor")?;
     tracing::info!("clipboard watcher supervisor started");
 
     let store_for_events = Store::open(&paths.database_file)?;
@@ -107,17 +108,21 @@ fn load_config() -> Result<Config> {
     Ok(config)
 }
 
-fn create_watcher() -> Box<dyn ClipboardWatcher + Send> {
+fn create_watcher(capture_primary: bool) -> Box<dyn ClipboardWatcher + Send> {
     #[cfg(windows)]
     {
+        let _ = capture_primary;
         Box::new(clipvault_platform_windows::WindowsClipboardWatcher::default())
     }
     #[cfg(target_os = "linux")]
     {
-        Box::new(clipvault_platform_linux::LinuxClipboardWatcher::default())
+        Box::new(clipvault_platform_linux::LinuxClipboardWatcher::new(
+            capture_primary,
+        ))
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     {
+        let _ = capture_primary;
         struct Unsupported;
         impl ClipboardWatcher for Unsupported {
             fn start(

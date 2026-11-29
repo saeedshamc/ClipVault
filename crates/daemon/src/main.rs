@@ -167,9 +167,17 @@ fn install_autostart() -> Result<()> {
         println!("installed Windows autostart (HKCU Run\\ClipVault)");
         Ok(())
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
-        bail!("install-autostart is only implemented for Windows in this milestone");
+        let auto = clipvault_platform_linux::LinuxAutostart::default();
+        auto.install()
+            .map_err(|err| anyhow::anyhow!(err.to_string()))?;
+        println!("installed Linux autostart (XDG desktop + systemd --user unit)");
+        Ok(())
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        bail!("install-autostart is not supported on this platform");
     }
 }
 
@@ -182,8 +190,16 @@ fn uninstall_autostart() -> Result<()> {
         println!("removed Windows autostart");
         Ok(())
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
-        bail!("uninstall-autostart is only implemented for Windows in this milestone");
+        let auto = clipvault_platform_linux::LinuxAutostart::default();
+        auto.uninstall()
+            .map_err(|err| anyhow::anyhow!(err.to_string()))?;
+        println!("removed Linux autostart");
+        Ok(())
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        bail!("uninstall-autostart is not supported on this platform");
     }
 }
