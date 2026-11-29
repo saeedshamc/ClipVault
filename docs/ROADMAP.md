@@ -40,16 +40,18 @@ annotated tag. Items marked **stub** exist only as compile-time placeholders.
 - Images, HTML/RTF, file lists, blob storage, multi-format items
 - Self-copy loop prevention, paste-back from history (Windows write-back)
 
+### v0.9.0 — Tauri UI
+
+- Global hotkey `Ctrl+Win+V` / `Ctrl+Super+V`, search, pin/delete
+- Keyboard-first list, tray menu, light/dark via `prefers-color-scheme`
+- Shared IPC client in `clipvault-core` for CLI + UI
+
 ## Planned
 
 ### v0.8.0 — Privacy
 
 - OS privacy formats, app blocklist, regex rules, pause hotkey
 - Optional SQLCipher with OS keychain
-
-### v0.9.0 — Tauri UI
-
-- Global hotkey, search, pin/delete, keyboard navigation, tray, themes
 
 ### v0.10.0 — Wayland
 
@@ -67,6 +69,6 @@ annotated tag. Items marked **stub** exist only as compile-time placeholders.
 
 | Location | Stub | Target milestone |
 |----------|------|------------------|
-| `clipvault-ui` | Version-only binary (no Tauri yet) | v0.9.0 |
+| Privacy filters / SQLCipher | Not implemented | v0.8.0 |
 | Linux paste-back / rich format capture | Text-oriented X11 path | later |
 | Wayland capture | Not implemented | v0.10.0 |

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-29
+
+### Added
+
+- Tauri 2 history UI (`clipvault-ui`) with tray icon
+- Global hotkey `Ctrl+Win+V` / `Ctrl+Super+V` to show or hide history
+- Keyboard-first UX: search, ↑↓, Enter paste, P pin, Delete, Esc hide
+- Shared IPC client in `clipvault-core` for CLI and UI
+- `pin` IPC/CLI command to pin or unpin history items
+
 ## [0.7.0] - 2026-11-29
 
 ### Added
@@ -55,7 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Repository foundation
 
-[Unreleased]: https://github.com/saeedshamc/ClipVault/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/saeedshamc/ClipVault/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/saeedshamc/ClipVault/compare/v0.7.0...v0.9.0
 [0.7.0]: https://github.com/saeedshamc/ClipVault/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/saeedshamc/ClipVault/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/saeedshamc/ClipVault/compare/v0.4.0...v0.5.0

@@ -78,6 +78,16 @@ on Ubuntu CI compile + a real Linux session using this checklist.
 4. Confirm a second capture is not created solely from that paste (self-copy guard)
 5. Copy a >512 KiB payload and confirm a blob appears under the data `blobs/` dir
 
+## v0.9.0 — Tauri UI + global hotkey
+
+1. Start daemon: `cargo run -p clipvault-daemon -- run`
+2. Start UI: `cargo run -p clipvault-ui` (window starts hidden; tray icon appears)
+3. Press `Ctrl+Win+V` — history window shows; press again to hide
+4. Copy several items; reopen with hotkey; search filters the list
+5. Arrow keys move selection; Enter pastes and hides; `P` pins; Delete removes
+6. Esc / window close hides (process stays for hotkey); Quit from tray exits
+7. CLI: `cargo run -p clipvault-daemon -- pin <id> --pinned true`
+
 ## Later milestones
 
 Checklists for privacy filters, Wayland, and packaging will be appended when
