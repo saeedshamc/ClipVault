@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ClipVault
+Comment=Private clipboard history daemon
+Exec=clipvault-daemon run
+Icon=clipvault
+Terminal=false
+Categories=Utility;
+X-GNOME-Autostart-enabled=true
+StartupNotify=false

@@ -9,7 +9,12 @@ authors.workspace = true
 
 [dependencies]
 clipvault-platform = { workspace = true }
+clipvault-core = { workspace = true }
 thiserror = { workspace = true }
+tracing = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# X11/Wayland bindings arrive with the Linux watcher milestones.
+x11rb = { version = "0.13", features = ["allow-unsafe-code", "xfixes"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
