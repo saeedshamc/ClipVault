@@ -48,6 +48,10 @@ pub enum Command {
     Pause,
     Resume,
     Status,
+    /// Write a history item back onto the system clipboard.
+    Paste {
+        id: i64,
+    },
 }
 
 fn default_limit() -> u32 {
@@ -80,6 +84,9 @@ pub enum ResponseResult {
         paused: bool,
         item_count: u64,
         total_bytes: u64,
+    },
+    Pasted {
+        id: i64,
     },
     Empty,
 }
