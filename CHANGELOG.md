@@ -7,53 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-29
+
+### Added
+
+- Content-addressed blob storage for large payloads
+- Multi-format capture on Windows: text, HTML, RTF, PNG, file lists (`CF_HDROP`)
+- Self-copy loop prevention around paste-back
+- `paste <id>` IPC/CLI command to restore an item onto the system clipboard
+  (Windows write-back in this release)
+- Format helpers to infer item kind and offload large inline data
+
 ## [0.6.0] - 2026-11-29
 
 ### Added
 
-- Linux X11 clipboard watcher via XFixes selection notifications (CLIPBOARD;
-  optional PRIMARY via `watcher.capture_primary`)
-- Immediate selection reads with INCR transfer support for large text
-- XDG autostart (`~/.config/autostart/clipvault.desktop`) and optional
-  systemd `--user` unit (`Restart=on-failure`, `WantedBy=graphical-session.target`)
-- Packaging templates under `packaging/linux/`
-- Ubuntu CI installs `libxcb` headers for the X11 backend
-
-### Known limitations
-
-- X11 path verified by typecheck + unit tests for desktop/unit file generation;
-  live desktop capture needs a Linux session (see `docs/manual-testing.md`)
-- Wayland/`wlr-data-control` is not implemented yet (v0.10.0)
-- Text-only capture on Linux (rich formats in v0.7.0)
+- Linux X11 XFixes watcher (CLIPBOARD / optional PRIMARY) with INCR support
+- XDG autostart + systemd `--user` unit templates
 
 ## [0.5.0] - 2026-11-29
 
 ### Added
 
-- Single-instance lock, watcher supervisor, graceful shutdown, file logging
-- Windows HKCU Run autostart via `install-autostart` / `uninstall-autostart`
-
-### Changed
-
-- Rust toolchain pin follows `stable` (MSRV remains 1.85)
+- Single-instance, supervisor, graceful shutdown, file logging, HKCU autostart
 
 ## [0.4.0] - 2026-10-15
 
 ### Added
 
-- Versioned IPC, Windows text watcher, daemon + CLI
+- Windows text watcher, daemon IPC, CLI
 
 ## [0.3.0] - 2026-10-15
 
 ### Added
 
-- blake3 dedupe, size limits, pin-aware retention
+- blake3 dedupe, size limits, retention
 
 ## [0.2.0] - 2026-10-15
 
 ### Added
 
-- Core model, TOML config, SQLite WAL + FTS5
+- Core model, config, SQLite + FTS5
 
 ## [0.1.0] - 2026-10-15
 
@@ -61,7 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Repository foundation
 
-[Unreleased]: https://github.com/saeedshamc/ClipVault/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/saeedshamc/ClipVault/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/saeedshamc/ClipVault/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/saeedshamc/ClipVault/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/saeedshamc/ClipVault/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/saeedshamc/ClipVault/compare/v0.3.0...v0.4.0

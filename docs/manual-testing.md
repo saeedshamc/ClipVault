@@ -68,7 +68,17 @@ Requires a Linux desktop session with `DISPLAY` (X11 or XWayland):
 X11 capture code is `cfg(target_os = "linux")` and is expected to be validated
 on Ubuntu CI compile + a real Linux session using this checklist.
 
+## v0.7.0 — Rich formats + paste-back (Windows)
+
+1. Run the daemon; copy plain text, HTML from a browser, a PNG image, and files
+   from Explorer
+2. `list` should show kinds such as `text`, `html`, `image`, `files`
+3. `paste <id>` should put the item back on the clipboard; pasting into Notepad /
+   Paint / Explorer should restore the matching format
+4. Confirm a second capture is not created solely from that paste (self-copy guard)
+5. Copy a >512 KiB payload and confirm a blob appears under the data `blobs/` dir
+
 ## Later milestones
 
-Checklists for Wayland, privacy filters, and packaging will be appended when
+Checklists for privacy filters, Wayland, and packaging will be appended when
 those features are implemented.

@@ -35,12 +35,12 @@ annotated tag. Items marked **stub** exist only as compile-time placeholders.
 - XFixes CLIPBOARD (optional PRIMARY), INCR transfers
 - XDG autostart + optional systemd user unit
 
-## Planned
-
 ### v0.7.0 — Rich formats
 
 - Images, HTML/RTF, file lists, blob storage, multi-format items
-- Self-copy loop prevention, paste-back from history
+- Self-copy loop prevention, paste-back from history (Windows write-back)
+
+## Planned
 
 ### v0.8.0 — Privacy
 
@@ -68,5 +68,5 @@ annotated tag. Items marked **stub** exist only as compile-time placeholders.
 | Location | Stub | Target milestone |
 |----------|------|------------------|
 | `clipvault-ui` | Version-only binary (no Tauri yet) | v0.9.0 |
-| Rich clipboard formats / paste-back | Text only today | v0.7.0 |
+| Linux paste-back / rich format capture | Text-oriented X11 path | later |
 | Wayland capture | Not implemented | v0.10.0 |

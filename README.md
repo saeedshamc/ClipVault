@@ -6,9 +6,9 @@ ClipVault runs a tiny background daemon that captures clipboard changes (text,
 HTML, images, file lists), stores them locally with full-text search, and opens
 an on-demand history window via a global hotkey or tray icon.
 
-> **Current release: v0.6.0** — Windows + Linux X11 capture, daemon reliability,
-> and login autostart. Wayland, rich formats, and UI arrive later — see
-> [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Current release: v0.7.0** — multi-format capture (text/HTML/RTF/PNG/files),
+> blob storage, paste-back, and self-copy loop prevention. Privacy filters and
+> UI arrive later — see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Goals
 
