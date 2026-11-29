@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClipVault</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <div class="brand">
+          <span class="logo">ClipVault</span>
+          <span id="hotkey" class="hotkey" title="Global hotkey">Ctrl+Win+V</span>
+        </div>
+        <input
+          id="search"
+          type="search"
+          placeholder="Search history…"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </header>
+      <p id="status" class="status" hidden></p>
+      <ul id="list" role="listbox" aria-label="Clipboard history"></ul>
+      <footer>
+        <span>↑↓ navigate · Enter paste · P pin · Del delete · Esc hide</span>
+      </footer>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>

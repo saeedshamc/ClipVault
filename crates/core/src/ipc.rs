@@ -52,6 +52,11 @@ pub enum Command {
     Paste {
         id: i64,
     },
+    /// Pin or unpin a history item.
+    Pin {
+        id: i64,
+        pinned: bool,
+    },
 }
 
 fn default_limit() -> u32 {
@@ -87,6 +92,10 @@ pub enum ResponseResult {
     },
     Pasted {
         id: i64,
+    },
+    Pinned {
+        id: i64,
+        pinned: bool,
     },
     Empty,
 }

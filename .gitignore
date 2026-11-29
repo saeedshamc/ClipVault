@@ -58,6 +58,7 @@ node_modules/
 frontend/dist/
 crates/ui/dist/
 crates/ui/frontend/dist/
+crates/ui/gen/
 *.local
 
 # Test / coverage / fuzz

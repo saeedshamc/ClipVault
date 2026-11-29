@@ -6,6 +6,7 @@ pub mod error;
 pub mod formats;
 pub mod hash;
 pub mod ipc;
+pub mod ipc_client;
 pub mod model;
 pub mod retention;
 pub mod self_copy;
@@ -20,6 +21,7 @@ pub use ipc::{
     decode_message, encode_message, Command, ItemSummary, Request, Response, ResponseBody,
     ResponseResult, PROTOCOL_VERSION,
 };
+pub use ipc_client::{call as ipc_call, endpoint_name as ipc_endpoint_name};
 pub use model::{ClipboardItem, FormatPayload, ItemKind, NewClipboardItem};
 pub use retention::{evaluate_pressure, exceeds_item_limit, RetentionPressure, RetentionSnapshot};
 pub use self_copy::SelfCopyGuard;

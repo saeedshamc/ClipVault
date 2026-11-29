@@ -85,6 +85,9 @@ pub fn handle_request(
         Command::Paste { id } => {
             paste_item(store, blobs, runtime, id).map(|()| ResponseResult::Pasted { id })
         }
+        Command::Pin { id, pinned } => store
+            .set_pinned(id, pinned)
+            .map(|()| ResponseResult::Pinned { id, pinned }),
     };
 
     match result {
