@@ -88,7 +88,19 @@ on Ubuntu CI compile + a real Linux session using this checklist.
 6. Esc / window close hides (process stays for hotkey); Quit from tray exits
 7. CLI: `cargo run -p clipvault-daemon -- pin <id> --pinned true`
 
+## v0.10.0 — Privacy
+
+1. In `config.toml`, set `blocked_apps = ["notepad"]` (or another app), restart
+   daemon, copy from that app — item must not appear in `list`
+2. Set `ignore_regexes = ['(?i)password\\s*[:=]']`, copy `Password: test` —
+   must not appear; copy unrelated text — must appear
+3. From an app that sets OS privacy clipboard formats (or a test harness),
+   confirm the capture is skipped on Windows
+4. Press `Ctrl+Win+P` (UI running) — `status` shows paused; copy is ignored;
+   press again to resume
+5. Tray → Pause / Resume capture toggles the same flag
+
 ## Later milestones
 
-Checklists for privacy filters, Wayland, and packaging will be appended when
-those features are implemented.
+Checklists for Wayland and packaging will be appended when those features are
+implemented.

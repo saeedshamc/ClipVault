@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-29
+
+### Added
+
+- `[privacy]` config: `respect_os_formats`, `blocked_apps`, `ignore_regexes`
+- Windows: honor `ExcludeClipboardContentFromMonitorProcessing` and
+  `CanIncludeInClipboardHistory=0`; resolve clipboard owner exe for blocklists
+- Pause/resume hotkey `Ctrl+Win+P` and tray menu action in the UI
+
 ## [0.9.0] - 2026-11-29
 
 ### Added
@@ -65,7 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Repository foundation
 
-[Unreleased]: https://github.com/saeedshamc/ClipVault/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/saeedshamc/ClipVault/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/saeedshamc/ClipVault/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/saeedshamc/ClipVault/compare/v0.7.0...v0.9.0
 [0.7.0]: https://github.com/saeedshamc/ClipVault/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/saeedshamc/ClipVault/compare/v0.5.0...v0.6.0

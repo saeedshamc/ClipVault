@@ -6,14 +6,14 @@ ClipVault runs a tiny background daemon that captures clipboard changes (text,
 HTML, images, file lists), stores them locally with full-text search, and opens
 an on-demand history window via a global hotkey or tray icon.
 
-> **Current release: v0.9.0** — Tauri history UI with global hotkey
-> `Ctrl+Win+V` (Linux: `Ctrl+Super+V`), search, pin/delete, tray. Privacy
-> filters (v0.8) arrive next — see [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Current release: v0.10.0** — privacy filters (OS formats, app blocklist,
+> regex ignore), pause hotkey `Ctrl+Win+P`, plus the Tauri history UI. See
+> [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Goals
 
 - **Private by default** — respect OS “do not store” clipboard signals, app
-  blocklists, regex ignore rules, optional SQLCipher encryption
+  blocklists, regex ignore rules (optional SQLCipher later)
 - **Reliable** — daemon survives UI crashes; supervised watcher with backoff;
   single-instance; clean shutdown
 - **Fast** — event-driven clipboard watching (no polling as the primary path);
@@ -36,7 +36,7 @@ pipe (Windows), restricted to the current user.
 ## Workspace
 
 ```
-crates/core/                 shared model, storage, config, IPC protocol + client
+crates/core/                 shared model, storage, config, IPC, privacy filters
 crates/platform/             ClipboardWatcher / Autostart / SourceApp traits
 crates/platform/windows/     Win32 backends
 crates/platform/linux/       X11 / Wayland backends
@@ -55,10 +55,10 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
-# Daemon (Windows: captures CF_UNICODETEXT + rich formats)
+# Daemon
 cargo run -p clipvault-daemon -- run
 
-# History UI (default hotkey: Ctrl+Win+V)
+# History UI
 cargo run -p clipvault-ui
 
 # CLI against a running daemon
@@ -69,18 +69,30 @@ cargo run -p clipvault-daemon -- paste <id>
 cargo run -p clipvault-daemon -- pin <id> --pinned true
 cargo run -p clipvault-daemon -- pause
 cargo run -p clipvault-daemon -- resume
-cargo run -p clipvault-daemon -- install-autostart
-cargo run -p clipvault-daemon -- uninstall-autostart
 ```
 
-## Hotkey
+## Hotkeys
 
 | Shortcut | Action |
 |----------|--------|
-| `Ctrl+Win+V` (Windows) / `Ctrl+Super+V` (Linux) | Show / hide history window |
+| `Ctrl+Win+V` / `Ctrl+Super+V` | Show / hide history |
+| `Ctrl+Win+P` / `Ctrl+Super+P` | Pause / resume capture |
 
-Close the window (or Esc) hides it; the UI process stays in the tray so the
-hotkey keeps working. Quit from the tray menu to exit.
+## Privacy config
+
+In `config.toml` (written on first daemon start):
+
+```toml
+[privacy]
+respect_os_formats = true
+blocked_apps = ["KeePass", "1Password"]
+ignore_regexes = ['(?i)password\\s*[:=]']
+```
+
+On Windows, ClipVault skips captures marked with
+`ExcludeClipboardContentFromMonitorProcessing` or
+`CanIncludeInClipboardHistory=0`, and records the clipboard owner exe path for
+blocklist matching.
 
 ## Platform support (honest)
 
@@ -90,8 +102,6 @@ hotkey keeps working. Quit from the tray menu to exit.
 | Linux X11 | Text (XFixes + INCR) | XDG + systemd `--user` | Primary Linux path |
 | Linux Wayland (wlroots/KDE) | Planned (`wlr-data-control`) | Same | GNOME unsupported for direct capture |
 | macOS | Not planned | — | Out of scope for 1.0 |
-
-Details will live in `docs/SUPPORT_MATRIX.md` once capture is implemented.
 
 ## License
 

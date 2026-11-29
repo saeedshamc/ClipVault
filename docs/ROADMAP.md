@@ -46,29 +46,31 @@ annotated tag. Items marked **stub** exist only as compile-time placeholders.
 - Keyboard-first list, tray menu, light/dark via `prefers-color-scheme`
 - Shared IPC client in `clipvault-core` for CLI + UI
 
+### v0.10.0 — Privacy
+
+- OS privacy clipboard formats (Windows), app blocklist, regex ignore rules
+- Pause hotkey `Ctrl+Win+P` / tray toggle
+- Optional SQLCipher deferred
+
 ## Planned
 
-### v0.8.0 — Privacy
-
-- OS privacy formats, app blocklist, regex rules, pause hotkey
-- Optional SQLCipher with OS keychain
-
-### v0.10.0 — Wayland
+### v0.11.0 — Wayland
 
 - `wlr-data-control`, compositor detection, documented GNOME fallbacks
 
-### v0.11.0 — Packaging
+### v0.12.0 — Packaging
 
 - Windows installer (NSIS or WiX), Linux `.deb` + AppImage
 
 ### v1.0.0 — Hardening
 
 - Fuzz/stress tests, DB recovery, soak script, full docs, history audit
+- Optional SQLCipher with OS keychain
 
 ## Open issues / intentional stubs
 
 | Location | Stub | Target milestone |
 |----------|------|------------------|
-| Privacy filters / SQLCipher | Not implemented | v0.8.0 |
+| SQLCipher / OS keychain | Not implemented | v1.0.0 |
 | Linux paste-back / rich format capture | Text-oriented X11 path | later |
-| Wayland capture | Not implemented | v0.10.0 |
+| Wayland capture | Not implemented | v0.11.0 |
