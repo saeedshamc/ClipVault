@@ -49,7 +49,26 @@ Run from a desktop session (not Session 0 / pure headless without user profile):
 4. Ctrl+C the daemon — process exits; lock file is released; logs under the
    platform state `logs/` directory contain only metadata (no clipboard text)
 
+## v0.6.0 — Linux X11 + autostart
+
+Requires a Linux desktop session with `DISPLAY` (X11 or XWayland):
+
+1. Install build deps: `libxcb1-dev libxcb-xfixes0-dev pkg-config`
+2. `cargo run -p clipvault-daemon -- run`
+3. Copy UTF-8 text in another app; `list` / `search` should show it
+4. Set `watcher.capture_primary = true` in config, restart, select text and
+   middle-click paste source — PRIMARY captures when supported
+5. Copy a very large text selection to exercise INCR (should not hang/crash)
+6. `install-autostart` creates `~/.config/autostart/clipvault.desktop` and
+   (by default) `~/.config/systemd/user/clipvault.service`
+7. `uninstall-autostart` removes them
+
+### Not verified on the Windows development host
+
+X11 capture code is `cfg(target_os = "linux")` and is expected to be validated
+on Ubuntu CI compile + a real Linux session using this checklist.
+
 ## Later milestones
 
-Checklists for Linux X11/Wayland, autostart, privacy filters, and packaging will
-be appended when those features are implemented.
+Checklists for Wayland, privacy filters, and packaging will be appended when
+those features are implemented.

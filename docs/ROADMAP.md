@@ -30,12 +30,12 @@ annotated tag. Items marked **stub** exist only as compile-time placeholders.
 - Single-instance, supervised watcher restart, graceful shutdown, tracing logs
 - HKCU Run autostart + `install-autostart` / `uninstall-autostart`
 
-## Planned
-
 ### v0.6.0 — Linux X11
 
 - XFixes CLIPBOARD (optional PRIMARY), INCR transfers
 - XDG autostart + optional systemd user unit
+
+## Planned
 
 ### v0.7.0 — Rich formats
 
@@ -67,6 +67,6 @@ annotated tag. Items marked **stub** exist only as compile-time placeholders.
 
 | Location | Stub | Target milestone |
 |----------|------|------------------|
-| `clipvault-platform-linux` watcher/autostart | Returns unavailable/not-implemented | v0.6.0 |
 | `clipvault-ui` | Version-only binary (no Tauri yet) | v0.9.0 |
 | Rich clipboard formats / paste-back | Text only today | v0.7.0 |
+| Wayland capture | Not implemented | v0.10.0 |

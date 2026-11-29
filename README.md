@@ -6,9 +6,9 @@ ClipVault runs a tiny background daemon that captures clipboard changes (text,
 HTML, images, file lists), stores them locally with full-text search, and opens
 an on-demand history window via a global hotkey or tray icon.
 
-> **Current release: v0.5.0** — reliable Windows daemon (single-instance,
-> supervised watcher, graceful shutdown, HKCU autostart). Linux capture and UI
-> arrive later — see [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Current release: v0.6.0** — Windows + Linux X11 capture, daemon reliability,
+> and login autostart. Wayland, rich formats, and UI arrive later — see
+> [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Goals
 
@@ -70,8 +70,8 @@ cargo run -p clipvault-daemon -- uninstall-autostart
 
 | Platform | Clipboard | Autostart | Notes |
 |----------|-----------|-----------|-------|
-| Windows 10/11 | Planned (listener API) | Planned (HKCU Run) | Primary target |
-| Linux X11 | Planned (XFixes) | Planned (XDG + systemd user) | Primary Linux path |
+| Windows 10/11 | Text (`AddClipboardFormatListener`) | HKCU Run | Primary Windows path |
+| Linux X11 | Text (XFixes + INCR) | XDG + systemd `--user` | Primary Linux path |
 | Linux Wayland (wlroots/KDE) | Planned (`wlr-data-control`) | Same | GNOME unsupported for direct capture |
 | macOS | Not planned | — | Out of scope for 1.0 |
 
