@@ -6,9 +6,9 @@ ClipVault runs a tiny background daemon that captures clipboard changes (text,
 HTML, images, file lists), stores them locally with full-text search, and opens
 an on-demand history window via a global hotkey or tray icon.
 
-> **Current release: v0.4.0** — Windows text watcher, daemon IPC, and CLI.
-> Linux capture, rich formats, and UI arrive later — see
-> [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Current release: v0.5.0** — reliable Windows daemon (single-instance,
+> supervised watcher, graceful shutdown, HKCU autostart). Linux capture and UI
+> arrive later — see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Goals
 
@@ -62,6 +62,8 @@ cargo run -p clipvault-daemon -- list
 cargo run -p clipvault-daemon -- search hello
 cargo run -p clipvault-daemon -- pause
 cargo run -p clipvault-daemon -- resume
+cargo run -p clipvault-daemon -- install-autostart
+cargo run -p clipvault-daemon -- uninstall-autostart
 ```
 
 ## Platform support (honest)

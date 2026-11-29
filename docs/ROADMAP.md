@@ -25,12 +25,12 @@ annotated tag. Items marked **stub** exist only as compile-time placeholders.
 - Message-only window + `AddClipboardFormatListener` (text)
 - Daemon IPC + CLI: `list`, `search`, `delete`, `clear`, `pause`, `resume`
 
-## Planned
-
 ### v0.5.0 — Reliability (Windows)
 
 - Single-instance, supervised watcher restart, graceful shutdown, tracing logs
 - HKCU Run autostart + `install-autostart` / `uninstall-autostart`
+
+## Planned
 
 ### v0.6.0 — Linux X11
 
@@ -67,7 +67,6 @@ annotated tag. Items marked **stub** exist only as compile-time placeholders.
 
 | Location | Stub | Target milestone |
 |----------|------|------------------|
-| `clipvault-platform-windows` autostart | Not implemented | v0.5.0 |
 | `clipvault-platform-linux` watcher/autostart | Returns unavailable/not-implemented | v0.6.0 |
 | `clipvault-ui` | Version-only binary (no Tauri yet) | v0.9.0 |
 | Rich clipboard formats / paste-back | Text only today | v0.7.0 |

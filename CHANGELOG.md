@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-29
+
+### Added
+
+- Single-instance lock (exclusive lock file on Windows and Linux)
+- Watcher supervisor with exponential backoff restart
+- Graceful shutdown on Ctrl+C / console close / logoff signals
+- Append-only file logging under the platform state directory (metadata only)
+- Windows HKCU Run autostart via `install-autostart` / `uninstall-autostart`
+- Non-blocking IPC accept loop so shutdown can stop the server cleanly
+
+### Changed
+
+- Rust toolchain pin follows `stable` (MSRV remains 1.85)
+
 ## [0.4.0] - 2026-10-15
 
 ### Added
@@ -24,7 +39,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Linux watcher remains a stub (X11 lands in v0.6.0)
 - Text-only capture (`CF_UNICODETEXT`); rich formats in v0.7.0
-- No single-instance lock or supervised restart yet (v0.5.0)
 
 ## [0.3.0] - 2026-10-15
 
@@ -40,30 +54,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Clipboard domain model with multi-format payloads (`text/plain`, `text/html`, …)
-- TOML configuration with defaults for storage paths, size limits, retention, and
-  watcher pause / PRIMARY capture flags
-- Platform path resolution via the `directories` crate
-- SQLite storage in WAL mode with forward-only migrations and `schema_version`
-- FTS5 full-text search with safe query tokenization
-- CRUD APIs: insert, get, list, search, pin, touch, delete, clear, counts
-- Unit tests for model, config, migrations, and storage
+- Clipboard domain model with multi-format payloads
+- TOML configuration, SQLite WAL + FTS5, CRUD APIs, unit tests
 
 ### Changed
 
-- Minimum Rust version raised to 1.85 (edition 2024 support for dependencies)
+- Minimum Rust version raised to 1.85
 
 ## [0.1.0] - 2026-10-15
 
 ### Added
 
-- Repository foundation: commit-message hooks, `.gitignore`, pinned Rust toolchain
-- Cargo workspace with crate stubs
-- Dual licensing (MIT OR Apache-2.0)
-- GitHub Actions CI on `windows-latest` and `ubuntu-latest`
-- README skeleton and milestone roadmap
+- Repository foundation: hooks, workspace, CI, dual license, README
 
-[Unreleased]: https://github.com/saeedshamc/ClipVault/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/saeedshamc/ClipVault/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/saeedshamc/ClipVault/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/saeedshamc/ClipVault/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/saeedshamc/ClipVault/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/saeedshamc/ClipVault/compare/v0.1.0...v0.2.0
